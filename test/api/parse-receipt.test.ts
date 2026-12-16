@@ -152,4 +152,39 @@ describe("/api/parse-receipt", () => {
     expect(body.items).toHaveLength(2)
     expect(body.currency).toBe("USD")
   })
+
+  it("falls back to the next model when the configured one is retired", async () => {
+    limitMock.mockResolvedValue({ ok: true, remaining: 19, reset: 0, retryAfterSec: 0 })
+    process.env.OPENROUTER_MODEL = "google/gemini-2.5-flash"
+    createMock
+      .mockRejectedValueOnce({
+        status: 404,
+        error: {
+          message:
+            "google/gemini-2.5-flash is no longer available on OpenRouter: no provider serves this model anymore.",
+        },
+      })
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: JSON.stringify({ items: [{ name: "Tea", price: 2 }], currency: "INR" }) } }],
+      })
+    const req = { method: "POST", headers: { origin: "https://app.example" }, body: { image: tinyImage } }
+    const res = makeRes()
+    await handler(req as never, res as never)
+    delete process.env.OPENROUTER_MODEL
+    expect(res.statusCode).toBe(200)
+    expect(createMock).toHaveBeenCalledTimes(2)
+    expect(createMock.mock.calls[0]?.[0]?.model).toBe("google/gemini-2.5-flash")
+    expect(createMock.mock.calls[1]?.[0]?.model).toBe("google/gemini-3.5-flash-lite")
+    expect((res.body as { model: string }).model).toBe("google/gemini-3.5-flash-lite")
+  })
+
+  it("does not retry other models on non-model errors", async () => {
+    limitMock.mockResolvedValue({ ok: true, remaining: 19, reset: 0, retryAfterSec: 0 })
+    createMock.mockRejectedValue({ status: 401, error: { message: "Invalid API key" } })
+    const req = { method: "POST", headers: { origin: "https://app.example" }, body: { image: tinyImage } }
+    const res = makeRes()
+    await handler(req as never, res as never)
+    expect(res.statusCode).toBe(401)
+    expect(createMock).toHaveBeenCalledTimes(1)
+  })
 })

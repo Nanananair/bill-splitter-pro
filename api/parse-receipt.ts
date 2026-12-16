@@ -2,8 +2,8 @@ import type { VercelRequest, VercelResponse } from "@vercel/node"
 import OpenAI from "openai"
 import { applyCors } from "./_lib/cors.js"
 import { rateLimit, clientIp } from "./_lib/ratelimit.js"
+import { isModelUnavailable, modelCandidates } from "./_lib/models.js"
 
-const DEFAULT_MODEL = "google/gemini-2.5-flash"
 const MAX_BASE64_CHARS = 4_500_000 // ~3.4 MB binary
 const ALLOWED_IMAGE_PREFIX = /^data:image\/(jpeg|jpg|png|webp);base64,/i
 
@@ -71,7 +71,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
-  const model = process.env.OPENROUTER_MODEL || DEFAULT_MODEL
   const client = new OpenAI({
     apiKey: process.env.OPENROUTER_API_KEY,
     baseURL: "https://openrouter.ai/api/v1",
@@ -81,27 +80,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     },
   })
 
-  let raw: string
-  try {
-    const completion = await client.chat.completions.create({
-      model,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: USER_PROMPT },
-            { type: "image_url", image_url: { url: image } },
-          ],
-        },
-      ],
-    })
-    raw = completion.choices?.[0]?.message?.content ?? ""
-  } catch (err) {
-    const e = err as { status?: number; error?: { message?: string }; message?: string }
-    const status = e?.status ?? 502
-    const message = e?.error?.message ?? e?.message ?? "Upstream model request failed"
+  let raw: string | null = null
+  let model = ""
+  let lastError: { status: number; message: string } | null = null
+  for (const candidate of modelCandidates()) {
+    model = candidate
+    try {
+      const completion = await client.chat.completions.create({
+        model,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: USER_PROMPT },
+              { type: "image_url", image_url: { url: image } },
+            ],
+          },
+        ],
+      })
+      raw = completion.choices?.[0]?.message?.content ?? ""
+      break
+    } catch (err) {
+      const e = err as { status?: number; error?: { message?: string }; message?: string }
+      const message = e?.error?.message ?? e?.message ?? "Upstream model request failed"
+      lastError = { status: e?.status ?? 502, message }
+      if (isModelUnavailable(e?.status, message)) {
+        console.warn(`[parse-receipt] model ${model} unavailable, trying next:`, message)
+        continue
+      }
+      break
+    }
+  }
+
+  if (raw === null) {
+    const { status, message } = lastError ?? { status: 502, message: "Upstream model request failed" }
     console.error("[parse-receipt] upstream error:", message)
     res.status(status).json({ error: message })
     return
