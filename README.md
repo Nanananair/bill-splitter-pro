@@ -10,7 +10,7 @@ Deployed as a single Vercel project: a Vite SPA served as static files, plus ser
 - **Per-quantity and shared items.** Track "Alice had 1 beer, Bob had 3", or split a tax/appetizer evenly among included people. Anyone can opt out of a shared item.
 - **Shareable per-person summaries.** Each person in the breakdown has a share button that renders their itemised summary as a PNG card and opens the native share sheet — straight into WhatsApp. Falls back to sharing text, then to the clipboard, on browsers without file sharing.
 - **Installable (PWA).** Web manifest, icons, and a Workbox service worker: install to the home screen and keep splitting with no connection. Only receipt scanning needs the network.
-- **Receipt scanning.** Upload a photo; line items + currency are extracted via [OpenRouter](https://openrouter.ai) (default model: `google/gemini-2.5-flash`). Edit the result before adding to the bill.
+- **Receipt scanning.** Upload a photo; line items + currency are extracted via [OpenRouter](https://openrouter.ai) (default model: `google/gemini-3.5-flash-lite`). Edit the result before adding to the bill.
 - **Multi-currency.** Detected from the receipt and overridable from the header. Amounts are formatted with `Intl.NumberFormat` and stored as integer minor units (paise/cents) — per-person sums always equal the displayed grand total.
 - **Persistence.** People, items, and currency are saved to `localStorage`; refreshing the tab won't lose your bill.
 - **Dark mode by default.** Equal-priority mobile and desktop layouts: a real table on `lg+` screens, per-item cards with a sticky totals sheet on phones.
@@ -81,7 +81,7 @@ Copy `.env.local.example` to `.env.local` and fill in:
 | Var | Required | Purpose |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | yes (production) | Auth for the OpenRouter chat completions API |
-| `OPENROUTER_MODEL` | no | Defaults to `google/gemini-2.5-flash` |
+| `OPENROUTER_MODEL` | no | Defaults to `google/gemini-3.5-flash-lite` |
 | `PUBLIC_APP_URL` | no | Used in OpenRouter attribution headers |
 | `ALLOWED_ORIGINS` | yes (production) | Comma-separated list of origins allowed to call `/api/parse-receipt` |
 | `UPSTASH_REDIS_REST_URL` | yes (production) | Upstash REST URL for rate limiting |
