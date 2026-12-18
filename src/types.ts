@@ -9,8 +9,8 @@ export interface Person {
 
 /**
  * `unitPriceMinor` is an integer in the bill's currency minor units (e.g. paise, cents).
- * `quantitiesMilli[personId]` is:
- *   - for shared items: 1 = included, 0 = excluded
+ * `quantitiesMilli[personId]` is, in milli (1000 = 1):
+ *   - for shared items: a weight (MILLI = one share, 0 = not on the item)
  *   - for non-shared items: the quantity multiplied by 1000 (3-decimal fixed point)
  */
 export interface Item {

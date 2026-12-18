@@ -58,7 +58,7 @@ export interface BillState {
 // it, instead of N taps to remove everyone who didn't.
 const initialQuantitiesFor = (people: Person[], isShared: boolean) =>
   Object.fromEntries(
-    people.map((p) => [p.id, isShared ? 1 : 0]),
+    people.map((p) => [p.id, isShared ? MILLI : 0]),
   ) as Record<PersonId, number>
 
 export const useBillStore = create<BillState>()(
@@ -83,7 +83,7 @@ export const useBillStore = create<BillState>()(
             ...it,
             quantitiesMilli: {
               ...it.quantitiesMilli,
-              [newPerson.id]: it.isShared ? 1 : 0,
+              [newPerson.id]: it.isShared ? MILLI : 0,
             },
           })),
         }))
@@ -165,7 +165,7 @@ export const useBillStore = create<BillState>()(
                   ...it,
                   quantitiesMilli: {
                     ...it.quantitiesMilli,
-                    [personId]: included ? 1 : 0,
+                    [personId]: included ? MILLI : 0,
                   },
                 }
               : it,
@@ -225,59 +225,82 @@ export const useBillStore = create<BillState>()(
     }),
     {
       name: "bill-splitter-pro",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         people: s.people,
         items: s.items,
         currency: s.currency,
       }),
-      // Old (v0/v1) persisted state used floating-point rupees and decimal qty.
-      // Bring it forward to integer minor units + milli-fixed-point quantities.
       migrate: (persisted: unknown, fromVersion: number) => {
-        if (fromVersion >= 2 || !persisted || typeof persisted !== "object") {
+        if (!persisted || typeof persisted !== "object") {
           return persisted as Partial<BillState>
         }
-        const legacy = persisted as {
-          people?: Array<{ id?: string; name?: string } | string>
-          items?: Array<{
-            id?: string
-            name?: string
-            unitPrice?: number
-            isShared?: boolean
-            quantities?: Record<string, number>
-          }>
-          currency?: string
-        }
-        const currency = (legacy.currency ?? DEFAULT_CURRENCY).toUpperCase()
-        const peopleRaw = legacy.people ?? []
-        // v0/v1 may have stored people as plain strings; rebuild them with ids.
-        const people: Person[] = peopleRaw.map((p) =>
-          typeof p === "string"
-            ? { id: uid(), name: p }
-            : { id: p.id ?? uid(), name: p.name ?? "" },
-        )
-        const nameToId = new Map(people.map((p) => [p.name, p.id]))
-        const items: Item[] = (legacy.items ?? []).map((it) => {
-          const isShared = !!it.isShared
-          const quantitiesMilli: Record<PersonId, number> = {}
-          for (const [key, qty] of Object.entries(it.quantities ?? {})) {
-            // Legacy keys were the person's name; map to the new id when possible.
-            const id = nameToId.get(key) ?? key
-            quantitiesMilli[id] = isShared
-              ? qty > 0 ? 1 : 0
-              : Math.max(0, Math.round((qty ?? 0) * MILLI))
-          }
-          return {
-            id: it.id ?? uid(),
-            name: it.name ?? "",
-            unitPriceMinor: toMinor(it.unitPrice ?? 0, currency),
-            isShared,
-            quantitiesMilli,
-          }
-        })
-        return { people, items, currency }
+        const v2 = fromVersion >= 2 ? (persisted as Partial<BillState>) : migrateToV2(persisted)
+        return fromVersion >= 3 ? v2 : sharedWeightsToMilli(v2)
       },
     },
   ),
 )
+
+// v2 stored shared items as 0/1 flags; v3 stores weights in milli (1 share =
+// MILLI), so uneven splits can live on the same item.
+function sharedWeightsToMilli(state: Partial<BillState>): Partial<BillState> {
+  return {
+    ...state,
+    items: (state.items ?? []).map((it) =>
+      it.isShared
+        ? {
+            ...it,
+            quantitiesMilli: Object.fromEntries(
+              Object.entries(it.quantitiesMilli).map(([id, v]) => [id, v > 0 ? MILLI : 0]),
+            ),
+          }
+        : it,
+    ),
+  }
+}
+
+// Old (v0/v1) persisted state used floating-point rupees and decimal qty.
+// Bring it forward to integer minor units + milli-fixed-point quantities.
+function migrateToV2(persisted: object): Partial<BillState> {
+  const legacy = persisted as {
+    people?: Array<{ id?: string; name?: string } | string>
+    items?: Array<{
+      id?: string
+      name?: string
+      unitPrice?: number
+      isShared?: boolean
+      quantities?: Record<string, number>
+    }>
+    currency?: string
+  }
+  const currency = (legacy.currency ?? DEFAULT_CURRENCY).toUpperCase()
+  const peopleRaw = legacy.people ?? []
+  // v0/v1 may have stored people as plain strings; rebuild them with ids.
+  const people: Person[] = peopleRaw.map((p) =>
+    typeof p === "string"
+      ? { id: uid(), name: p }
+      : { id: p.id ?? uid(), name: p.name ?? "" },
+  )
+  const nameToId = new Map(people.map((p) => [p.name, p.id]))
+  const items: Item[] = (legacy.items ?? []).map((it) => {
+    const isShared = !!it.isShared
+    const quantitiesMilli: Record<PersonId, number> = {}
+    for (const [key, qty] of Object.entries(it.quantities ?? {})) {
+      // Legacy keys were the person's name; map to the new id when possible.
+      const id = nameToId.get(key) ?? key
+      quantitiesMilli[id] = isShared
+        ? qty > 0 ? 1 : 0
+        : Math.max(0, Math.round((qty ?? 0) * MILLI))
+    }
+    return {
+      id: it.id ?? uid(),
+      name: it.name ?? "",
+      unitPriceMinor: toMinor(it.unitPrice ?? 0, currency),
+      isShared,
+      quantitiesMilli,
+    }
+  })
+  return { people, items, currency }
+}
