@@ -94,8 +94,14 @@ The single list where everything about items happens.
   them off (greyed and struck through) or back on. The open item also lets you
   **edit name and price** and **Remove item**.
 - **"Not equal amounts?"** inside an open item reveals −/+ per person, for cases
-  like "Rahul had 2 of the 4 beers". See open question Q1 for what the numbers
-  mean.
+  like "Rahul had 2 of the 4 beers". The numbers are **shares of the line's
+  price** (decided by the owner): "Kingfisher ×4 · ₹1,000" with Rahul 2, Amit 1,
+  Dev 1 splits ₹500 / ₹250 / ₹250. The line's price never changes.
+  - When opened, everyone currently on the item starts at 1. *(my call)*
+  - −/+ move in whole steps; a typed value may be fractional (e.g. 0.5), as
+    today. *(my call)*
+  - **Split equally again** sets everyone on the item back to 1. *(my call)*
+  - 0 means "not on this item", same as tapping them off.
 - **+ Add item** row at the end: name and price (a negative price is a discount,
   as today).
 - A currency chip (e.g. "₹ INR") at the top of the list; tap to change (same list
@@ -121,10 +127,12 @@ The single list where everything about items happens.
   ```
 
   Exact wording is the builder's call; it must list every person and total, and
-  the per-person amounts must equal what step 4 shows.
-- Secondary: **Send each person their own** — all per-person card images in a
-  single share-sheet call where the platform supports multiple files; otherwise
-  fall back to the combined text above.
+  the per-person amounts must equal what step 4 shows. In a person's breakdown
+  and image card, a weighted line reads like "2 of 4 shares · Kingfisher ×4".
+  *(my call)*
+- No "send each person their own" button (decided by the owner): the group
+  message is the one action; a person's own image card stays available in their
+  expanded row.
 - Any unassigned-item warning from step 3 is repeated here.
 
 ### Around the steps
@@ -144,9 +152,25 @@ The single list where everything about items happens.
    only if that item currently includes everyone; items with exceptions stay as
    they are. Rationale: once you've marked exceptions on an item you've decided
    who had it.
-3. Everything else — the maths in `src/store/selectors.ts`, rounding, currency
-   handling, persistence and migrations in `src/store/useBillStore.ts`, scanning
-   in `src/lib/api.ts` and `api/` — is unchanged, except as Q1 requires.
+3. **Shared items take weights.** Today a shared item treats every included
+   person as weight 1 (`src/store/selectors.ts`, `allocateForItem`). New rule:
+   each person's value is a weight and the line price is split by weight with
+   the existing largest-remainder allocation, so shares still sum exactly to the
+   line price. Saved bills have only 0/1 values on shared items, so their totals
+   do not change; the stored scale for weights is the builder's call (a
+   migration is needed only if existing 0/1 values are rescaled).
+4. **One kind of item for new items.** Every scanned or hand-added item is a
+   shared (weighted) item; the "Shared" checkbox goes away. Not-shared quantity
+   items already in saved bills keep today's unit-price × quantity maths and
+   totals; how they are shown on step 3 is the builder's call. *(my call)*
+5. **Nobody on an item.** A shared item with nobody on it is flagged like
+   today's unassigned not-shared items, instead of silently dropping out of the
+   total. *(my call)*
+6. A new person joining an item that includes everyone gets weight 1, even if
+   others' weights are unequal. *(my call)*
+7. Everything else — rounding, currency handling, persistence in
+   `src/store/useBillStore.ts`, scanning in `src/lib/api.ts` and `api/` — is
+   unchanged.
 
 ## Capability map (today → new home)
 
@@ -157,7 +181,7 @@ The single list where everything about items happens.
 | Add item by hand, discounts (negative price) | Step 3, "+ Add item"; step 1 link |
 | Add / remove / rename people | Step 2 |
 | Shared items split among included people | Step 3 (default: everyone) |
-| Per-person quantities, incl. fractions | Step 3, "Not equal amounts?" (Q1) |
+| Per-person quantities, incl. fractions | Step 3, "Not equal amounts?" (shares of the line price) |
 | Unassigned items flagged | Step 3 badge, step 4 notice |
 | Currency picker | Step 3 currency chip |
 | Per-person totals and breakdown | Step 4 rows, expand for lines |
@@ -166,11 +190,6 @@ The single list where everything about items happens.
 | Theme, Install app | Menu |
 | Bill survives reload | Unchanged; step also restored |
 | **New:** share whole bill | Step 4 primary button |
-
-## Open questions
-
-- **Q1 (owner):** what "Not equal amounts?" means for a line like
-  "Kingfisher ×4 — ₹1,000".
 
 ## Left to the builder
 
@@ -184,5 +203,6 @@ The single list where everything about items happens.
 ## Left for later
 
 - Saved groups ("Same as last time").
+- A "send each person their own image" walk-through.
 - Shared link where friends tick their own items.
 - AI "describe the split in words".
