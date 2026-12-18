@@ -34,3 +34,6 @@ export function isValidCurrency(code: string): boolean {
     return false
   }
 }
+
+/** Offered in the currency picker, alongside whatever the bill already uses. */
+export const COMMON_CURRENCIES = ["INR", "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "SGD", "AED"]
