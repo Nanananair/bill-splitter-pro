@@ -1,3 +1,4 @@
+import * as React from "react"
 import { Toaster } from "sonner"
 import { StepNav } from "@/components/flow/StepNav"
 import { AppMenu } from "@/components/flow/AppMenu"
@@ -17,6 +18,18 @@ const STEP_SCREENS = {
 export function App() {
   const step = useBillStore((s) => s.step)
   const Screen = STEP_SCREENS[step] ?? SnapStep
+  const mainRef = React.useRef<HTMLElement>(null)
+  const firstRender = React.useRef(true)
+
+  // A new step replaces the whole screen: move focus to its heading so
+  // keyboard and screen-reader users land on (and hear) the new question.
+  React.useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    mainRef.current?.querySelector<HTMLElement>("[data-step-heading]")?.focus()
+  }, [step])
 
   return (
     <div className="min-h-svh bg-background text-foreground">
@@ -26,7 +39,7 @@ export function App() {
           <AppMenu />
         </div>
       </header>
-      <main className="mx-auto w-full max-w-xl px-4 pb-48 pt-4">
+      <main ref={mainRef} className="mx-auto w-full max-w-xl px-4 pb-48 pt-4">
         <Screen />
       </main>
       <Toaster richColors closeButton position="top-center" theme="system" />

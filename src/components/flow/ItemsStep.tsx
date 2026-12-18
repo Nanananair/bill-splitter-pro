@@ -52,7 +52,11 @@ export function ItemsStep() {
           const alloc = totals.perItem.find((a) => a.itemId === it.id)
           const who = whoHasIt(it, people)
           const open = openId === it.id
-          const price = formatMoney(alloc?.lineTotalMinor ?? it.unitPriceMinor, currency)
+          // A shared item's price is its line; legacy quantity items show what they add up to.
+          const price = formatMoney(
+            it.isShared ? it.unitPriceMinor : (alloc?.lineTotalMinor ?? it.unitPriceMinor),
+            currency,
+          )
           return (
             <li key={it.id} className={cn("rounded-xl border bg-card", open && "border-primary")}>
               <button

@@ -110,6 +110,13 @@ describe("ItemsStep", () => {
     expect(screen.getByText(/1 item is unassigned/)).toBeInTheDocument()
   })
 
+  it("shows an unassigned item's own price on its row", () => {
+    seed()
+    for (const p of st().people) st().toggleShared(st().items[1]!.id, p.id, false)
+    render(<ItemsStep />)
+    expect(row("Rice")).toHaveAccessibleName(`Rice, Unassigned, ${formatMoney(30000, "INR")}`)
+  })
+
   it("shows a legacy quantity item with a per-unit stepper", () => {
     st().addPeopleFromText("A, B")
     st().addItem({ name: "Chai", unitPriceMinor: 2000, isShared: false })
