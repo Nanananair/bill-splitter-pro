@@ -79,6 +79,10 @@ export interface PersonLine {
   isShared: boolean
   isDiscount: boolean
   shareMinor: number
+  /** Sum of everyone's values on the item (shares, or quantity for legacy items). */
+  totalWeightMilli: number
+  /** A shared item where everyone on it has the same weight. */
+  isEqualSplit: boolean
 }
 
 export interface PersonBreakdown {
@@ -100,6 +104,8 @@ export function selectBreakdown(state: BillState): PersonBreakdown[] {
     for (const item of state.items) {
       const shareMinor = allocById.get(item.id)?.perPersonMinor[person.id] ?? 0
       if (shareMinor === 0) continue
+      const values = state.people.map((p) => item.quantitiesMilli[p.id] ?? 0)
+      const onItem = values.filter((v) => v > 0)
       lines.push({
         itemId: item.id,
         name: item.name,
@@ -107,6 +113,8 @@ export function selectBreakdown(state: BillState): PersonBreakdown[] {
         isShared: item.isShared,
         isDiscount: item.unitPriceMinor < 0,
         shareMinor,
+        totalWeightMilli: onItem.reduce((a, b) => a + b, 0),
+        isEqualSplit: item.isShared && onItem.every((v) => v === onItem[0]),
       })
     }
     return {

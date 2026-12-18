@@ -62,8 +62,14 @@ function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return text.slice(0, lo) + "…"
 }
 
-/** "2 × Mixed Fried Rice", or just the name when the quantity adds nothing. */
+/**
+ * "2 × Mixed Fried Rice", "2 of 4 shares · Kingfisher ×4", or just the name
+ * when the quantity adds nothing.
+ */
 export function lineLabel(line: PersonBreakdown["lines"][number]): string {
+  if (line.isShared && !line.isEqualSplit) {
+    return `${formatQty(line.qtyMilli)} of ${formatQty(line.totalWeightMilli)} shares · ${line.name}`
+  }
   const suffix = line.isShared ? " (shared)" : line.isDiscount ? " (discount)" : ""
   if (line.isShared || line.qtyMilli === MILLI || line.qtyMilli === 0) {
     return `${line.name}${suffix}`

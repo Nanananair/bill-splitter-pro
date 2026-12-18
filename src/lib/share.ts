@@ -99,3 +99,39 @@ export async function sharePersonCard(
   await copyText(text)
   return "copied"
 }
+
+/** One message for the group chat: the bill total and everyone's amount. */
+export function buildGroupText(
+  breakdowns: PersonBreakdown[],
+  grandTotalMinor: number,
+  currency: string,
+  unassignedCount: number,
+): string {
+  const n = breakdowns.length
+  const lines = [
+    `Bill total: ${formatMoney(grandTotalMinor, currency)} · ${n} ${n === 1 ? "person" : "people"}`,
+    ...breakdowns.map((b) => `${b.person.name} ${formatMoney(b.totalMinor, currency)}`),
+  ]
+  if (unassignedCount > 0) {
+    lines.push(
+      unassignedCount === 1
+        ? "1 item isn't assigned to anyone yet."
+        : `${unassignedCount} items aren't assigned to anyone yet.`,
+    )
+  }
+  return lines.join("\n")
+}
+
+/** Share the group message via the OS share sheet, or copy it. */
+export async function shareGroupText(text: string, title: string): Promise<ShareOutcome> {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text })
+      return "shared-text"
+    } catch (err) {
+      if (isAbort(err)) return "cancelled"
+    }
+  }
+  await copyText(text)
+  return "copied"
+}
