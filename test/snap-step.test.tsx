@@ -52,7 +52,7 @@ describe("SnapStep", () => {
 
   it("warns and stays when nothing is found", async () => {
     const warn = vi.spyOn(toast, "warning")
-    vi.mocked(parseReceipt).mockResolvedValue({ items: [], currency: null } as Awaited<
+    vi.mocked(parseReceipt).mockResolvedValue({ items: [], currency: null, model: "m" } as Awaited<
       ReturnType<typeof parseReceipt>
     >)
     render(<SnapStep />)

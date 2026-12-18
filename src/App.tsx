@@ -1,59 +1,35 @@
 import { Toaster } from "sonner"
-import { Header } from "@/components/Header"
-import { PeopleEditor } from "@/components/PeopleEditor"
-import { ItemEditor } from "@/components/ItemEditor"
-import { ReceiptScanner } from "@/components/ReceiptScanner"
-import { BillTableDesktop } from "@/components/BillTableDesktop"
-import { BillCardsMobile } from "@/components/BillCardsMobile"
-import { SummarySheet } from "@/components/SummarySheet"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { StepNav } from "@/components/flow/StepNav"
+import { AppMenu } from "@/components/flow/AppMenu"
+import { SnapStep } from "@/components/flow/SnapStep"
+import { PeopleStep } from "@/components/flow/PeopleStep"
+import { ItemsStep } from "@/components/flow/ItemsStep"
+import { ShareStep } from "@/components/flow/ShareStep"
+import { useBillStore } from "@/store/useBillStore"
+
+const STEP_SCREENS = {
+  1: SnapStep,
+  2: PeopleStep,
+  3: ItemsStep,
+  4: ShareStep,
+} as const
 
 export function App() {
+  const step = useBillStore((s) => s.step)
+  const Screen = STEP_SCREENS[step] ?? SnapStep
+
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <Header />
-
-      {/* Mobile: tabbed flow + sticky totals sheet */}
-      <main className="container max-w-6xl py-4 lg:hidden">
-        <Tabs defaultValue="setup">
-          <TabsList className="w-full">
-            <TabsTrigger value="setup" className="flex-1">
-              Setup
-            </TabsTrigger>
-            <TabsTrigger value="bill" className="flex-1">
-              Bill
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="setup" className="flex flex-col gap-3">
-            <ReceiptScanner />
-            <PeopleEditor />
-            <ItemEditor />
-          </TabsContent>
-          <TabsContent value="bill">
-            <BillCardsMobile />
-          </TabsContent>
-        </Tabs>
-        <SummarySheet variant="stickyMobile" />
+      <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 w-full max-w-xl items-center justify-between px-4">
+          <StepNav />
+          <AppMenu />
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-xl px-4 pb-48 pt-4">
+        <Screen />
       </main>
-
-      {/* Desktop: 3-column layout */}
-      <main className="container hidden max-w-6xl gap-4 py-4 lg:grid lg:grid-cols-[20rem_1fr_18rem]">
-        <aside className="flex flex-col gap-3">
-          <ReceiptScanner />
-          <PeopleEditor />
-          <ItemEditor />
-        </aside>
-        {/* min-w-0 keeps the table's min-content width from pushing the grid
-            (and the summary panel) past the container. */}
-        <section className="min-w-0 overflow-x-auto rounded-md border bg-card p-3">
-          <BillTableDesktop />
-        </section>
-        <aside className="rounded-md border bg-card p-3">
-          <SummarySheet variant="panelDesktop" />
-        </aside>
-      </main>
-
-      <Toaster richColors closeButton position="top-right" theme="system" />
+      <Toaster richColors closeButton position="top-center" theme="system" />
     </div>
   )
 }

@@ -1,19 +1,19 @@
 # Bill Splitter Pro
 
-A small React + TypeScript SPA for splitting restaurant bills fairly. Add people, add items (per-quantity or shared), or scan a receipt photo and have the line items extracted for you. Per-person totals always reconcile to the bill exactly — no floating-point drift.
+A small React + TypeScript SPA for splitting restaurant bills fairly, in four steps: snap the receipt, say who was there, mark who skipped what, and share the result with the group. Per-person totals always reconcile to the bill exactly — no floating-point drift.
 
 Deployed as a single Vercel project: a Vite SPA served as static files, plus serverless functions in `api/` on the same origin.
 
 ## Features
 
-- **One-tap assignment.** Non-shared items start unassigned; tap a person's name to give them one, tap again to take it away. `-`/`+` step by a whole unit (type a decimal for halves), and **Everyone** / **Clear** assign or clear a whole item at once. Items nobody is on are flagged `Unassigned` so their money can't quietly go missing.
-- **Per-quantity and shared items.** Track "Alice had 1 beer, Bob had 3", or split a tax/appetizer evenly among included people. Anyone can opt out of a shared item.
-- **Shareable per-person summaries.** Each person in the breakdown has a share button that renders their itemised summary as a PNG card and opens the native share sheet — straight into WhatsApp. Falls back to sharing text, then to the clipboard, on browsers without file sharing.
+- **Four steps, one question each.** *Snap the receipt → Who was there? → Anyone skip something? → Share.* Progress dots at the top jump to any step; the current step is saved, so reopening the app lands where you left off. Phones and laptops get the same single column.
+- **Everyone by default.** Every scanned or typed item starts split evenly among everyone, including people added later. You only mark exceptions: open an item and tap anyone who didn't have it. Items nobody is on are flagged `Unassigned` so their money can't quietly go missing.
+- **Uneven amounts.** *Not equal amounts?* on an item gives each person a number of shares of its price — "Kingfisher ×4, ₹1,000" with Rahul on 2 and two others on 1 splits ₹500 / ₹250 / ₹250. The line's price never changes. *Split equally again* resets it.
+- **Share the whole bill in one go.** *Share with group* sends one message with the total and everyone's amount. Tap a person to see their items, or share their own PNG card / copy their text.
+- **Receipt scanning.** Take or choose a photo; line items + currency are extracted via [OpenRouter](https://openrouter.ai) (default model: `google/gemini-3.5-flash-lite`) and go straight onto the bill. Fix names and prices, remove lines or add items (negative price = discount) on the items step. You don't need to add people first.
+- **Multi-currency.** Detected from the receipt and changeable on the items step. Amounts are formatted with `Intl.NumberFormat` and stored as integer minor units (paise/cents) — per-person sums always equal the displayed grand total.
 - **Installable (PWA).** Web manifest, icons, and a Workbox service worker: install to the home screen and keep splitting with no connection. Only receipt scanning needs the network.
-- **Receipt scanning.** Upload a photo; line items + currency are extracted via [OpenRouter](https://openrouter.ai) (default model: `google/gemini-3.5-flash-lite`). Edit the result before adding to the bill.
-- **Multi-currency.** Detected from the receipt and overridable from the header. Amounts are formatted with `Intl.NumberFormat` and stored as integer minor units (paise/cents) — per-person sums always equal the displayed grand total.
-- **Persistence.** People, items, and currency are saved to `localStorage`; refreshing the tab won't lose your bill.
-- **Dark mode by default.** Equal-priority mobile and desktop layouts: a real table on `lg+` screens, per-item cards with a sticky totals sheet on phones.
+- **Persistence.** People, items, currency and the current step are saved to `localStorage`. *New bill*, theme and install live in the menu.
 
 ## Tech stack
 
@@ -30,14 +30,15 @@ api/
   _lib/cors.ts          Origin allowlist + preflight
   _lib/ratelimit.ts     Upstash sliding-window limiter
 src/
-  components/           UI + feature components
+  components/flow/      the four steps, step navigation, app menu
+  components/ui/        shadcn-style primitives
   store/                Zustand store + selectors (totals, per-person breakdown)
   lib/                  money math, currency, quantities, share text + card, fetch helpers
   main.tsx, App.tsx
 public/                 PWA icons (generated — see `npm run icons`)
 scripts/
   generate-icons.mjs    draws the app icon; no image dependencies
-test/                   Vitest specs (money, store, quantity UX, share, XSS, API)
+test/                   Vitest specs (money, store, flow store, each step, share, XSS, API)
 index.html              Vite entry
 vercel.json             framework=vite, SPA rewrite to index.html
 ```
@@ -102,11 +103,13 @@ Health check after deploy: `https://<your-deploy>.vercel.app/api/health` → `{ 
 
 - Every amount is stored as an integer in the currency's minor units (e.g. paise for INR, cents for USD, yen for JPY).
 - Even splits use the **largest-remainder** method: e.g. ₹100.01 split three ways becomes `[₹33.34, ₹33.34, ₹33.33]`. Sum = total, by construction.
-- Per-item allocations across people use the same method weighted by quantity, so the sum of per-person allocations always equals the line total — and therefore the sum of per-person totals always equals the grand total. There is no floating-point drift.
+- Per-item allocations across people use the same method weighted by quantity (or by shares, for shared items), so the sum of per-person allocations always equals the line total — and therefore the sum of per-person totals always equals the grand total. There is no floating-point drift.
 
-## Sharing a person's summary
+## Sharing
 
-`selectBreakdown` (`src/store/selectors.ts`) derives each person's lines — item, quantity, and their share — from the same `selectTotals` the UI renders, so the shared summary can never disagree with the screen.
+**The whole bill:** *Share with group* builds one message (`buildGroupText` in `src/lib/share.ts`) — the bill total, then one line per person — and opens the share sheet with it, or copies it where there is none.
+
+**One person:** `selectBreakdown` (`src/store/selectors.ts`) derives each person's lines — item, quantity, and their share — from the same `selectTotals` the UI renders, so the shared summary can never disagree with the screen.
 
 `src/lib/shareCard.ts` draws that into a PNG with the canvas 2D API (no DOM-rasterising dependency); the card is always dark so it looks the same in everyone's chat. `src/lib/share.ts` then degrades through three levels, so no browser is a dead end:
 
@@ -118,7 +121,7 @@ A dismissed share sheet raises `AbortError` and is treated as a no-op, not an er
 
 ## PWA
 
-`vite-plugin-pwa` (`generateSW`) emits `manifest.webmanifest` and a Workbox service worker that precaches the built shell. `navigateFallbackDenylist` excludes `/api/`, so an offline receipt scan fails honestly instead of being answered with `index.html`. The header's install button uses `beforeinstallprompt` where it exists and points iOS Safari users at Share → *Add to Home Screen*.
+`vite-plugin-pwa` (`generateSW`) emits `manifest.webmanifest` and a Workbox service worker that precaches the built shell. `navigateFallbackDenylist` excludes `/api/`, so an offline receipt scan fails honestly instead of being answered with `index.html`. The menu's install button uses `beforeinstallprompt` where it exists and points iOS Safari users at Share → *Add to Home Screen*.
 
 Icons are generated by `scripts/generate-icons.mjs`, which rasterises the mark and encodes PNGs using only Node's `zlib` — no ImageMagick, sharp, or canvas dependency. Edit the constants at the top of that file and run `npm run icons` to change the icon.
 
@@ -130,9 +133,12 @@ Three guards in order, each early-returns:
 2. **Per-IP rate limit.** Upstash sliding window (20 req/hr by default). Returns `429` with `Retry-After` and `X-RateLimit-Remaining` headers when the budget is exhausted.
 3. **Body-size cap.** Outer Vercel `bodyParser` limits the request to 5 MB. Inside the handler we additionally require a `data:image/{jpeg,png,webp};base64,...` prefix and reject base64 strings longer than ~3.4 MB binary equivalent with `413`.
 
-## Migration from v0/v1
+## Migrations
 
-If your browser has `localStorage["bill-splitter-pro"]` from the legacy single-file build, the Zustand `persist` migration runs at `version: 2`: rupee floats become integer minor units, decimal quantities become milli-fixed-point, and people stored as plain strings get fresh ids. Your bill survives the upgrade.
+Saved bills are upgraded by the Zustand `persist` migration (now `version: 3`), and every per-person total stays the same:
+
+- **v0/v1 → v2** (legacy single-file build): rupee floats become integer minor units, decimal quantities become milli-fixed-point, and people stored as plain strings get fresh ids.
+- **v2 → v3:** shared items' 0/1 flags become share weights in milli (1 share = 1000), so uneven splits can live on the same item. Not-shared quantity items from older bills keep working as before.
 
 ## License
 
