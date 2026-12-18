@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
 import { useBillStore } from "@/store/useBillStore"
 import { MILLI } from "@/lib/quantity"
@@ -82,8 +82,10 @@ describe("SnapStep", () => {
     expect(screen.getByText("1 item on this bill")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Continue" }))
     expect(useBillStore.getState().step).toBe(2)
-    useBillStore.getState().addPerson("A")
-    useBillStore.getState().setStep(1)
+    act(() => {
+      useBillStore.getState().addPerson("A")
+      useBillStore.getState().setStep(1)
+    })
     fireEvent.click(screen.getByRole("button", { name: "Continue" }))
     expect(useBillStore.getState().step).toBe(3)
   })
