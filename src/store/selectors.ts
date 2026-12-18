@@ -20,22 +20,16 @@ function allocateForItem(
 ): ItemAllocation {
   const perPerson: Record<PersonId, number> = {}
   if (item.isShared) {
-    // Line total = unit price; split among included people via largest-remainder.
-    const includedIdx: number[] = []
-    for (let i = 0; i < peopleIds.length; i++) {
-      const id = peopleIds[i]!
-      if ((item.quantitiesMilli[id] ?? 0) > 0) includedIdx.push(i)
-    }
-    if (includedIdx.length === 0) {
+    // Line total = unit price; split among people by weight (milli), via
+    // largest-remainder so shares sum exactly to the line total.
+    const weights = peopleIds.map((id) => Math.max(0, item.quantitiesMilli[id] ?? 0))
+    if (weights.every((w) => w === 0)) {
       // Nobody is in. `allocateByQuantity` would fall back to an even split on
       // all-zero weights, handing out money the line total (0) doesn't cover.
       for (const id of peopleIds) perPerson[id] = 0
       return { itemId: item.id, perPersonMinor: perPerson, lineTotalMinor: 0 }
     }
-    const allocations = allocateByQuantity(
-      item.unitPriceMinor,
-      peopleIds.map((_, i) => (includedIdx.includes(i) ? 1 : 0)),
-    )
+    const allocations = allocateByQuantity(item.unitPriceMinor, weights)
     for (let i = 0; i < peopleIds.length; i++) {
       perPerson[peopleIds[i]!] = allocations[i] ?? 0
     }
@@ -85,6 +79,10 @@ export interface PersonLine {
   isShared: boolean
   isDiscount: boolean
   shareMinor: number
+  /** Sum of everyone's values on the item (shares, or quantity for legacy items). */
+  totalWeightMilli: number
+  /** A shared item where everyone on it has the same weight. */
+  isEqualSplit: boolean
 }
 
 export interface PersonBreakdown {
@@ -106,6 +104,8 @@ export function selectBreakdown(state: BillState): PersonBreakdown[] {
     for (const item of state.items) {
       const shareMinor = allocById.get(item.id)?.perPersonMinor[person.id] ?? 0
       if (shareMinor === 0) continue
+      const values = state.people.map((p) => item.quantitiesMilli[p.id] ?? 0)
+      const onItem = values.filter((v) => v > 0)
       lines.push({
         itemId: item.id,
         name: item.name,
@@ -113,6 +113,8 @@ export function selectBreakdown(state: BillState): PersonBreakdown[] {
         isShared: item.isShared,
         isDiscount: item.unitPriceMinor < 0,
         shareMinor,
+        totalWeightMilli: onItem.reduce((a, b) => a + b, 0),
+        isEqualSplit: item.isShared && onItem.every((v) => v === onItem[0]),
       })
     }
     return {
@@ -124,13 +126,12 @@ export function selectBreakdown(state: BillState): PersonBreakdown[] {
 }
 
 /**
- * Non-shared items nobody has been assigned to. They contribute nothing to the
- * grand total, so the UI has to surface them or money quietly goes missing.
+ * Items nobody is on. They contribute nothing to the grand total, so the UI
+ * has to surface them or money quietly goes missing.
  */
 export function selectUnassignedItems(state: BillState) {
   return state.items.filter(
     (it) =>
-      !it.isShared &&
       state.people.reduce((sum, p) => sum + (it.quantitiesMilli[p.id] ?? 0), 0) === 0,
   )
 }

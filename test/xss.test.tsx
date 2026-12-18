@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { BillTableDesktop } from "@/components/BillTableDesktop"
-import { BillCardsMobile } from "@/components/BillCardsMobile"
+import { ItemsStep } from "@/components/flow/ItemsStep"
+import { ShareStep } from "@/components/flow/ShareStep"
 import { useBillStore } from "@/store/useBillStore"
 
 const NASTY_NAME = '<img src=x onerror=alert(1)>'
@@ -23,7 +23,7 @@ const seed = () => {
       },
     ],
     currency: "USD",
-    pendingReceiptItems: [],
+    step: 1,
   })
 }
 
@@ -35,22 +35,24 @@ describe("XSS regression — bill views never execute injected payloads", () => 
     })
   })
 
-  it("desktop table renders names as inert text", () => {
-    const { container } = render(<BillTableDesktop />)
+  it("the items step renders names as inert text", () => {
+    const { container } = render(<ItemsStep />)
+    fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]!)
     expect(container.querySelectorAll("img").length).toBe(0)
     expect(container.querySelectorAll("script").length).toBe(0)
     // Literal payload must appear as visible text, not as a parsed tag.
     expect(screen.getAllByText(NASTY_NAME).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(NASTY_ITEM).length).toBeGreaterThan(0)
+    expect(screen.getAllByDisplayValue(NASTY_ITEM).length).toBeGreaterThan(0)
     expect(window.alert).not.toHaveBeenCalled()
   })
 
-  it("mobile cards render names as inert text", () => {
-    const { container } = render(<BillCardsMobile />)
+  it("the share step renders names as inert text", () => {
+    const { container } = render(<ShareStep />)
+    for (const b of screen.getAllByRole("button", { expanded: false })) fireEvent.click(b)
     expect(container.querySelectorAll("img").length).toBe(0)
     expect(container.querySelectorAll("script").length).toBe(0)
     expect(screen.getAllByText(NASTY_NAME).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(NASTY_ITEM).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(new RegExp(NASTY_ITEM.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).length).toBeGreaterThan(0)
     expect(window.alert).not.toHaveBeenCalled()
   })
 })
