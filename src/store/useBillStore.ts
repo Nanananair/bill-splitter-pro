@@ -37,7 +37,8 @@ export interface BillState {
   // Actions
   addPerson: (name: string) => { ok: boolean; error?: string }
   removePerson: (id: PersonId) => void
-  renamePerson: (id: PersonId, name: string) => void
+  /** A blank name keeps the old one; a name already on the bill is refused. */
+  renamePerson: (id: PersonId, name: string) => { ok: boolean; error?: string }
 
   addPeopleFromText: (text: string) => { added: number; errors: string[] }
 
@@ -115,12 +116,18 @@ export const useBillStore = create<BillState>()(
           }),
         })),
 
-      renamePerson: (id, name) =>
+      renamePerson: (id, rawName) => {
+        const name = rawName.trim()
+        if (!name) return { ok: true }
+        const clash = get().people.some(
+          (p) => p.id !== id && p.name.toLowerCase() === name.toLowerCase(),
+        )
+        if (clash) return { ok: false, error: `${name} is already on the bill.` }
         set((s) => ({
-          people: s.people.map((p) =>
-            p.id === id ? { ...p, name: name.trim() || p.name } : p,
-          ),
-        })),
+          people: s.people.map((p) => (p.id === id ? { ...p, name } : p)),
+        }))
+        return { ok: true }
+      },
 
       addPeopleFromText: (text) => {
         const trimmed = text.trim()
