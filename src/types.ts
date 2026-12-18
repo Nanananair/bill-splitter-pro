@@ -21,10 +21,7 @@ export interface Item {
   quantitiesMilli: Record<PersonId, number>
 }
 
-export interface PendingReceiptItem {
-  name: string
-  priceMinor: number
-  isShared: boolean
-}
+/** The four screens of the flow: Snap, People, Items, Share. */
+export type Step = 1 | 2 | 3 | 4
 
 export type Theme = "light" | "dark"

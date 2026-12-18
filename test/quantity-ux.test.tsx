@@ -6,7 +6,7 @@ import { selectTotals } from "@/store/selectors"
 import { MILLI } from "@/lib/quantity"
 
 const reset = () =>
-  useBillStore.setState({ people: [], items: [], pendingReceiptItems: [], currency: "INR" })
+  useBillStore.setState({ people: [], items: [], currency: "INR", step: 1 })
 
 const qtyOf = (personIdx: number) =>
   useBillStore.getState().items[0]!.quantitiesMilli[

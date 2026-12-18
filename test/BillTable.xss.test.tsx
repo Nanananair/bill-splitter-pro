@@ -23,7 +23,7 @@ const seed = () => {
       },
     ],
     currency: "USD",
-    pendingReceiptItems: [],
+    step: 1,
   })
 }
 

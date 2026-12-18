@@ -7,7 +7,7 @@ import { lineLabel } from "@/lib/shareCard"
 import { MILLI } from "@/lib/quantity"
 
 const reset = () =>
-  useBillStore.setState({ people: [], items: [], pendingReceiptItems: [], currency: "INR" })
+  useBillStore.setState({ people: [], items: [], currency: "INR", step: 1 })
 
 /** Builds the bill from the screenshot in miniature. */
 function seed() {

@@ -13,7 +13,7 @@ const reset = () => {
   useBillStore.setState({
     people: [],
     items: [],
-    pendingReceiptItems: [],
+    step: 1,
     currency: "INR",
   })
 }
