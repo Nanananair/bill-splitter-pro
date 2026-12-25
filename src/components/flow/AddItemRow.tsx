@@ -1,15 +1,16 @@
 import * as React from "react"
-import { Minus, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { DiscountToggle } from "@/components/flow/DiscountToggle"
 import { useBillStore } from "@/store/useBillStore"
 import { toMinor } from "@/lib/money"
 import { cn } from "@/lib/cn"
 
 /**
- * Add an item by hand. A negative price is a discount; the toggle is there
- * because phone number pads often have no minus key.
+ * Add an item by hand. A negative price is a discount, typed with a
+ * minus or set with the toggle.
  */
 export function AddItemRow() {
   const currency = useBillStore((s) => s.currency)
@@ -56,18 +57,7 @@ export function AddItemRow() {
           <Plus />
         </Button>
       </div>
-      <button
-        type="button"
-        aria-pressed={discount}
-        onClick={() => setDiscount((d) => !d)}
-        className={cn(
-          "inline-flex h-11 items-center gap-2 self-end rounded-full border px-4 text-sm transition-colors",
-          discount ? "border-destructive bg-destructive/10 font-medium text-destructive" : "text-muted-foreground",
-        )}
-      >
-        <Minus className="h-4 w-4" aria-hidden="true" />
-        Discount
-      </button>
+      <DiscountToggle pressed={discount} onToggle={() => setDiscount((d) => !d)} />
     </form>
   )
 }

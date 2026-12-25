@@ -124,6 +124,36 @@ describe("ItemsStep", () => {
     expect(toggle).toHaveAttribute("aria-pressed", "false")
   })
 
+  it("keeps a discount a discount when its price is retyped without a minus", () => {
+    seed()
+    st().addItem({ name: "Coupon", unitPriceMinor: -10000 })
+    render(<ItemsStep />)
+    fireEvent.click(row("Coupon"))
+    expect(screen.getByRole("button", { name: "Discount: Coupon" })).toHaveAttribute("aria-pressed", "true")
+    const price = screen.getByLabelText("Price")
+    expect(price).toHaveValue(100)
+    for (const [typed, minor] of [["80", -8000], ["-60", -6000], ["-60", -6000]] as const) {
+      fireEvent.change(price, { target: { value: typed } })
+      fireEvent.blur(price)
+      expect(st().items[2]!.unitPriceMinor).toBe(minor)
+      expect(price).toHaveValue(Math.abs(minor) / 100)
+    }
+  })
+
+  it("turns an item into a discount and back, using a price still being typed", () => {
+    seed()
+    render(<ItemsStep />)
+    fireEvent.click(row("Rice"))
+    const toggle = screen.getByRole("button", { name: "Discount: Rice" })
+    // iOS doesn't blur the field when a button is tapped.
+    fireEvent.change(screen.getByLabelText("Price"), { target: { value: "50" } })
+    fireEvent.click(toggle)
+    expect(st().items[1]!.unitPriceMinor).toBe(-5000)
+    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(toggle)
+    expect(st().items[1]!.unitPriceMinor).toBe(5000)
+  })
+
   it("Clear all takes everyone off, then people can be tapped back on", () => {
     seed()
     render(<ItemsStep />)
