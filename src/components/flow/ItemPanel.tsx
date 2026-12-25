@@ -19,6 +19,7 @@ interface ItemPanelProps {
 export function ItemPanel({ item, alloc }: ItemPanelProps) {
   const people = useBillStore((s) => s.people)
   const toggleShared = useBillStore((s) => s.toggleShared)
+  const setAllQuantitiesMilli = useBillStore((s) => s.setAllQuantitiesMilli)
   const resetWeights = useBillStore((s) => s.resetWeights)
   const removeItem = useBillStore((s) => s.removeItem)
 
@@ -33,7 +34,29 @@ export function ItemPanel({ item, alloc }: ItemPanelProps) {
 
       {item.isShared && !amountsView ? (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">Tap anyone who didn’t have this</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <p className="text-xs text-muted-foreground">Tap who had this</p>
+            <div className="flex">
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 px-2 text-primary hover:text-primary"
+                disabled={onItem.length === people.length}
+                onClick={() => setAllQuantitiesMilli(item.id, MILLI)}
+              >
+                Select all
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 px-2"
+                disabled={onItem.length === 0}
+                onClick={() => setAllQuantitiesMilli(item.id, 0)}
+              >
+                Clear all
+              </Button>
+            </div>
+          </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
             {people.map((p) => {
               const on = (item.quantitiesMilli[p.id] ?? 0) > 0

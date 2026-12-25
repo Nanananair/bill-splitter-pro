@@ -110,6 +110,30 @@ describe("ItemsStep", () => {
     expect(screen.getByText(/1 item is unassigned/)).toBeInTheDocument()
   })
 
+  it("Clear all takes everyone off, then people can be tapped back on", () => {
+    seed()
+    render(<ItemsStep />)
+    fireEvent.click(row("Beer"))
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }))
+    expect(row("Beer")).toHaveAccessibleName(/Unassigned/)
+    expect(screen.getByRole("button", { name: "Clear all" })).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: "B had Beer" }))
+    expect(Object.values(st().items[0]!.quantitiesMilli)).toEqual([0, MILLI, 0])
+    // Other items are untouched.
+    expect(row("Rice")).toHaveAccessibleName(/Everyone/)
+  })
+
+  it("Select all puts everyone back on", () => {
+    seed()
+    render(<ItemsStep />)
+    fireEvent.click(row("Beer"))
+    expect(screen.getByRole("button", { name: "Select all" })).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: "A had Beer" }))
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }))
+    expect(row("Beer")).toHaveAccessibleName(/Everyone/)
+    expect(Object.values(st().items[0]!.quantitiesMilli)).toEqual([MILLI, MILLI, MILLI])
+  })
+
   it("shows an unassigned item's own price on its row", () => {
     seed()
     for (const p of st().people) st().toggleShared(st().items[1]!.id, p.id, false)
