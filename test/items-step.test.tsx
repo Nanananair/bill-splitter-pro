@@ -110,6 +110,20 @@ describe("ItemsStep", () => {
     expect(screen.getByText(/1 item is unassigned/)).toBeInTheDocument()
   })
 
+  it.each(["100", "-100"])("Discount toggle adds %s as a negative price, then resets", (typed) => {
+    seed()
+    render(<ItemsStep />)
+    const toggle = screen.getByRole("button", { name: "Discount" })
+    expect(toggle).toHaveAttribute("aria-pressed", "false")
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    fireEvent.change(screen.getByLabelText("New item name"), { target: { value: "Coupon" } })
+    fireEvent.change(screen.getByLabelText("New item price"), { target: { value: typed } })
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }))
+    expect(st().items[2]).toMatchObject({ name: "Coupon", unitPriceMinor: -10000 })
+    expect(toggle).toHaveAttribute("aria-pressed", "false")
+  })
+
   it("Clear all takes everyone off, then people can be tapped back on", () => {
     seed()
     render(<ItemsStep />)
