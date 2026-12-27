@@ -45,8 +45,6 @@ export function ItemsStep() {
         <CurrencyChip />
       </div>
 
-      <UnassignedNotice />
-
       <ul className="flex flex-col gap-2">
         {items.map((it) => {
           const alloc = totals.perItem.find((a) => a.itemId === it.id)
@@ -97,6 +95,9 @@ export function ItemsStep() {
       </ul>
 
       <AddItemRow />
+
+      {/* Below the list, so it can't shift the names while someone is tapping them. */}
+      <UnassignedNotice />
     </StepShell>
   )
 }

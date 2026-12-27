@@ -110,6 +110,74 @@ describe("ItemsStep", () => {
     expect(screen.getByText(/1 item is unassigned/)).toBeInTheDocument()
   })
 
+  it.each(["100", "-100"])("Discount toggle adds %s as a negative price, then resets", (typed) => {
+    seed()
+    render(<ItemsStep />)
+    const toggle = screen.getByRole("button", { name: "Discount" })
+    expect(toggle).toHaveAttribute("aria-pressed", "false")
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    fireEvent.change(screen.getByLabelText("New item name"), { target: { value: "Coupon" } })
+    fireEvent.change(screen.getByLabelText("New item price"), { target: { value: typed } })
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }))
+    expect(st().items[2]).toMatchObject({ name: "Coupon", unitPriceMinor: -10000 })
+    expect(toggle).toHaveAttribute("aria-pressed", "false")
+  })
+
+  it("keeps a discount a discount when its price is retyped without a minus", () => {
+    seed()
+    st().addItem({ name: "Coupon", unitPriceMinor: -10000 })
+    render(<ItemsStep />)
+    fireEvent.click(row("Coupon"))
+    expect(screen.getByRole("button", { name: "Discount: Coupon" })).toHaveAttribute("aria-pressed", "true")
+    const price = screen.getByLabelText("Price")
+    expect(price).toHaveValue(100)
+    for (const [typed, minor] of [["80", -8000], ["-60", -6000], ["-60", -6000]] as const) {
+      fireEvent.change(price, { target: { value: typed } })
+      fireEvent.blur(price)
+      expect(st().items[2]!.unitPriceMinor).toBe(minor)
+      expect(price).toHaveValue(Math.abs(minor) / 100)
+    }
+  })
+
+  it("turns an item into a discount and back, using a price still being typed", () => {
+    seed()
+    render(<ItemsStep />)
+    fireEvent.click(row("Rice"))
+    const toggle = screen.getByRole("button", { name: "Discount: Rice" })
+    // iOS doesn't blur the field when a button is tapped.
+    fireEvent.change(screen.getByLabelText("Price"), { target: { value: "50" } })
+    fireEvent.click(toggle)
+    expect(st().items[1]!.unitPriceMinor).toBe(-5000)
+    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(toggle)
+    expect(st().items[1]!.unitPriceMinor).toBe(5000)
+  })
+
+  it("Clear all takes everyone off, then people can be tapped back on", () => {
+    seed()
+    render(<ItemsStep />)
+    fireEvent.click(row("Beer"))
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }))
+    expect(row("Beer")).toHaveAccessibleName(/Unassigned/)
+    expect(screen.getByRole("button", { name: "Clear all" })).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: "B had Beer" }))
+    expect(Object.values(st().items[0]!.quantitiesMilli)).toEqual([0, MILLI, 0])
+    // Other items are untouched.
+    expect(row("Rice")).toHaveAccessibleName(/Everyone/)
+  })
+
+  it("Select all puts everyone back on", () => {
+    seed()
+    render(<ItemsStep />)
+    fireEvent.click(row("Beer"))
+    expect(screen.getByRole("button", { name: "Select all" })).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: "A had Beer" }))
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }))
+    expect(row("Beer")).toHaveAccessibleName(/Everyone/)
+    expect(Object.values(st().items[0]!.quantitiesMilli)).toEqual([MILLI, MILLI, MILLI])
+  })
+
   it("shows an unassigned item's own price on its row", () => {
     seed()
     for (const p of st().people) st().toggleShared(st().items[1]!.id, p.id, false)

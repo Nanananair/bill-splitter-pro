@@ -3,6 +3,7 @@ import { Minus, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { DiscountToggle } from "@/components/flow/DiscountToggle"
 import { useBillStore } from "@/store/useBillStore"
 import type { ItemAllocation } from "@/store/selectors"
 import type { Item } from "@/types"
@@ -19,6 +20,7 @@ interface ItemPanelProps {
 export function ItemPanel({ item, alloc }: ItemPanelProps) {
   const people = useBillStore((s) => s.people)
   const toggleShared = useBillStore((s) => s.toggleShared)
+  const setAllQuantitiesMilli = useBillStore((s) => s.setAllQuantitiesMilli)
   const resetWeights = useBillStore((s) => s.resetWeights)
   const removeItem = useBillStore((s) => s.removeItem)
 
@@ -33,7 +35,29 @@ export function ItemPanel({ item, alloc }: ItemPanelProps) {
 
       {item.isShared && !amountsView ? (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">Tap anyone who didn’t have this</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <p className="text-xs text-muted-foreground">Tap who had this</p>
+            <div className="flex">
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 px-2 text-primary hover:text-primary"
+                disabled={onItem.length === people.length}
+                onClick={() => setAllQuantitiesMilli(item.id, MILLI)}
+              >
+                Select all
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 px-2"
+                disabled={onItem.length === 0}
+                onClick={() => setAllQuantitiesMilli(item.id, 0)}
+              >
+                Clear all
+              </Button>
+            </div>
+          </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
             {people.map((p) => {
               const on = (item.quantitiesMilli[p.id] ?? 0) > 0
@@ -99,51 +123,64 @@ export function ItemPanel({ item, alloc }: ItemPanelProps) {
 function LineEditor({ item }: { item: Item }) {
   const currency = useBillStore((s) => s.currency)
   const updateItem = useBillStore((s) => s.updateItem)
+  const discount = item.unitPriceMinor < 0
+  // The field shows the amount; the toggle carries the sign.
+  const savedPrice = String(fromMinor(Math.abs(item.unitPriceMinor), currency))
   const [name, setName] = React.useState(item.name)
-  const [price, setPrice] = React.useState(String(fromMinor(item.unitPriceMinor, currency)))
+  const [price, setPrice] = React.useState(savedPrice)
 
   React.useEffect(() => setName(item.name), [item.name])
-  React.useEffect(
-    () => setPrice(String(fromMinor(item.unitPriceMinor, currency))),
-    [item.unitPriceMinor, currency],
-  )
+  React.useEffect(() => setPrice(savedPrice), [savedPrice])
 
   const commit = (patch: { name?: string; unitPriceMinor?: number }) => {
     const result = updateItem(item.id, patch)
     if (!result.ok) {
       toast.error(result.error ?? "Could not update item")
       setName(item.name)
-      setPrice(String(fromMinor(item.unitPriceMinor, currency)))
+      setPrice(savedPrice)
     }
   }
 
+  const commitPrice = (amount: number) => {
+    const minor = toMinor(amount, currency)
+    setPrice(String(fromMinor(Math.abs(minor), currency)))
+    if (minor !== item.unitPriceMinor) commit({ unitPriceMinor: minor })
+  }
+
   return (
-    <div className="flex gap-2">
-      <label className="flex flex-1 flex-col gap-1 text-xs text-muted-foreground">
-        Item name
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => name !== item.name && commit({ name })}
-          maxLength={120}
-          className="h-11 text-base text-foreground"
-        />
-      </label>
-      <label className="flex w-28 flex-col gap-1 text-xs text-muted-foreground">
-        {item.isShared ? "Price" : "Price each"}
-        <Input
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          onBlur={() => {
-            const minor = toMinor(Number(price), currency)
-            if (minor !== item.unitPriceMinor) commit({ unitPriceMinor: minor })
-          }}
-          className="h-11 text-base text-foreground"
-        />
-      </label>
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <label className="flex flex-1 flex-col gap-1 text-xs text-muted-foreground">
+          Item name
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name !== item.name && commit({ name })}
+            maxLength={120}
+            className="h-11 text-base text-foreground"
+          />
+        </label>
+        <label className="flex w-28 flex-col gap-1 text-xs text-muted-foreground">
+          {item.isShared ? "Price" : "Price each"}
+          <Input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            onBlur={() => commitPrice(discount ? -Math.abs(Number(price)) : Number(price))}
+            className={cn("h-11 text-base", discount ? "text-destructive" : "text-foreground")}
+          />
+        </label>
+      </div>
+      <DiscountToggle
+        pressed={discount}
+        aria-label={`Discount: ${item.name}`}
+        onToggle={() => {
+          const amount = Math.abs(Number(price))
+          commitPrice(discount ? amount : -amount)
+        }}
+      />
     </div>
   )
 }
