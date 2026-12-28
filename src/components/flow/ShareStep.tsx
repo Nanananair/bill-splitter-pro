@@ -3,24 +3,39 @@ import { ChevronDown, Copy, Share2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { StepShell } from "@/components/flow/StepShell"
+import { BreakdownLines } from "@/components/flow/BreakdownLines"
 import { UnassignedNotice } from "@/components/flow/UnassignedNotice"
 import { useBillStore } from "@/store/useBillStore"
 import { selectBreakdown, selectTotals, selectUnassignedItems } from "@/store/selectors"
 import type { PersonBreakdown } from "@/store/selectors"
+import { getBillLink, personLink } from "@/lib/billLink"
 import { formatMoney } from "@/lib/money"
-import { lineLabel } from "@/lib/shareCard"
 import {
   buildGroupText,
   copyPersonText,
   sharePersonCard,
   shareGroupText,
+  type ShareOptions,
   type ShareOutcome,
 } from "@/lib/share"
 import { cn } from "@/lib/cn"
 
-async function run(fn: () => Promise<ShareOutcome>, copiedMessage: string) {
+/** Saves the bill for its link, then shares. Without a link, shares anyway. */
+async function run(
+  fn: (link: string | null, options: ShareOptions) => Promise<ShareOutcome>,
+  copiedMessage: string,
+) {
   try {
-    if ((await fn()) === "copied") toast.success(copiedMessage)
+    const { link, waited } = await getBillLink(useBillStore.getState())
+    const outcome = await fn(link, { mayNeedAnotherTap: waited })
+    if (outcome === "tap-again") {
+      toast.info("Almost there. Tap again to send it.")
+      return
+    }
+    if (outcome === "copied") toast.success(copiedMessage)
+    if (!link && outcome !== "cancelled") {
+      toast.warning("Couldn’t create the bill link, so it was left out.")
+    }
   } catch (err) {
     toast.error(err instanceof Error ? err.message : "Could not share that.")
   }
@@ -38,8 +53,15 @@ export function ShareStep() {
 
   const shareGroup = async () => {
     setBusy(true)
-    const text = buildGroupText(breakdowns, totals.grandTotalMinor, currency, unassignedCount)
-    await run(() => shareGroupText(text, "Bill total"), "Copied the bill summary to the clipboard.")
+    await run(
+      (link, options) =>
+        shareGroupText(
+          buildGroupText(breakdowns, totals.grandTotalMinor, currency, unassignedCount, link),
+          "Bill total",
+          options,
+        ),
+      "Copied the bill summary to the clipboard.",
+    )
     setBusy(false)
   }
 
@@ -61,7 +83,7 @@ export function ShareStep() {
     >
       <UnassignedNotice />
       <ul className="flex flex-col divide-y rounded-xl border bg-card">
-        {breakdowns.map((b) => {
+        {breakdowns.map((b, index) => {
           const open = openId === b.person.id
           const amount = formatMoney(b.totalMinor, currency)
           return (
@@ -87,7 +109,7 @@ export function ShareStep() {
                   aria-hidden="true"
                 />
               </button>
-              {open ? <PersonDetail breakdown={b} /> : null}
+              {open ? <PersonDetail breakdown={b} index={index} /> : null}
             </li>
           )
         })}
@@ -96,32 +118,27 @@ export function ShareStep() {
   )
 }
 
-function PersonDetail({ breakdown: b }: { breakdown: PersonBreakdown }) {
+function PersonDetail({ breakdown: b, index }: { breakdown: PersonBreakdown; index: number }) {
   const currency = useBillStore((s) => s.currency)
+  const [busy, setBusy] = React.useState(false)
+  const own = (link: string | null) => link && personLink(link, index)
+  const send = async (fn: Parameters<typeof run>[0]) => {
+    setBusy(true)
+    await run(fn, copied)
+    setBusy(false)
+  }
   const copied = `Copied ${b.person.name}'s summary to the clipboard.`
   return (
     <div className="flex flex-col gap-3 px-4 pb-4">
-      {b.lines.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing on this bill yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {b.lines.map((line) => (
-            <li key={line.itemId} className="flex justify-between gap-2 text-sm text-muted-foreground">
-              <span className="truncate">{lineLabel(line)}</span>
-              <span className={cn("font-mono tabular-nums", line.shareMinor < 0 && "text-destructive")}>
-                {formatMoney(line.shareMinor, currency)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <BreakdownLines lines={b.lines} currency={currency} />
       <div className="flex gap-2">
         <Button
           type="button"
           variant="outline"
           className="h-11 flex-1"
           aria-label={`Share ${b.person.name}'s summary`}
-          onClick={() => run(() => sharePersonCard(b, currency), copied)}
+          disabled={busy}
+          onClick={() => send((link, options) => sharePersonCard(b, currency, own(link), options))}
         >
           <Share2 />
           Share
@@ -131,7 +148,8 @@ function PersonDetail({ breakdown: b }: { breakdown: PersonBreakdown }) {
           variant="outline"
           className="h-11 flex-1"
           aria-label={`Copy ${b.person.name}'s summary as text`}
-          onClick={() => run(() => copyPersonText(b, currency), copied)}
+          disabled={busy}
+          onClick={() => send((link, options) => copyPersonText(b, currency, own(link), options))}
         >
           <Copy />
           Copy text

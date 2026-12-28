@@ -1,6 +1,11 @@
-import type { BillState } from "./useBillStore"
 import type { Item, Person, PersonId } from "@/types"
 import { allocateByQuantity } from "@/lib/money"
+
+/** All the maths needs: the live bill, or a shared copy of one. */
+export interface BillLines {
+  people: Person[]
+  items: Item[]
+}
 
 export interface ItemAllocation {
   itemId: string
@@ -54,7 +59,7 @@ function allocateForItem(
   return { itemId: item.id, perPersonMinor: perPerson, lineTotalMinor: lineTotal }
 }
 
-export function selectTotals(state: BillState): BillTotals {
+export function selectTotals(state: BillLines): BillTotals {
   const peopleIds = state.people.map((p) => p.id)
   const perPersonMinor: Record<PersonId, number> = Object.fromEntries(
     peopleIds.map((id) => [id, 0]),
@@ -96,7 +101,7 @@ export interface PersonBreakdown {
  * Shared by the on-screen breakdown and the shareable summary card so the two
  * can never disagree.
  */
-export function selectBreakdown(state: BillState): PersonBreakdown[] {
+export function selectBreakdown(state: BillLines): PersonBreakdown[] {
   const totals = selectTotals(state)
   const allocById = new Map(totals.perItem.map((a) => [a.itemId, a]))
   return state.people.map((person) => {
@@ -129,7 +134,7 @@ export function selectBreakdown(state: BillState): PersonBreakdown[] {
  * Items nobody is on. They contribute nothing to the grand total, so the UI
  * has to surface them or money quietly goes missing.
  */
-export function selectUnassignedItems(state: BillState) {
+export function selectUnassignedItems(state: BillLines) {
   return state.items.filter(
     (it) =>
       state.people.reduce((sum, p) => sum + (it.quantitiesMilli[p.id] ?? 0), 0) === 0,
