@@ -1,21 +1,19 @@
 import type { VercelRequest } from "@vercel/node"
 import { Ratelimit } from "@upstash/ratelimit"
-import { Redis } from "@upstash/redis"
+import { getRedis } from "./redis.js"
 
 let cached: Ratelimit | null | undefined
 
 function getLimiter(): Ratelimit | null {
   if (cached !== undefined) return cached
-  const url = process.env.UPSTASH_REDIS_REST_URL
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN
-  if (!url || !token) {
+  const redis = getRedis()
+  if (!redis) {
     console.warn(
       "[ratelimit] UPSTASH_REDIS_REST_URL/TOKEN not set — limiter disabled (fail-open).",
     )
     cached = null
     return cached
   }
-  const redis = new Redis({ url, token })
   cached = new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(20, "1 h"),

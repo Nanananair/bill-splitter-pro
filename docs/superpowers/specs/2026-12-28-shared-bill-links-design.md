@@ -28,7 +28,8 @@ See what you had: https://<app>/b/<id>
 - **View only.** Nobody can change the bill, and opening a link does not touch a
   bill in progress in the viewer's own app.
 - **Fixed copy.** The link shows the bill as it was when shared. Sharing after a
-  change makes a new link; sharing an unchanged bill reuses the same one.
+  change makes a new link; sharing an unchanged bill again within a week reuses
+  the same one.
 - **Kept for 90 days**, then deleted. An expired or wrong link says so plainly.
 - **No signal, or saving fails:** the message still sends, without the link.
 

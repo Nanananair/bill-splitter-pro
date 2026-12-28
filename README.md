@@ -10,9 +10,10 @@ Deployed as a single Vercel project: a Vite SPA served as static files, plus ser
 - **Everyone by default.** Every scanned or typed item starts split evenly among everyone, including people added later. You only mark exceptions: open an item and tap anyone who didn't have it. Items nobody is on are flagged `Unassigned` so their money can't quietly go missing.
 - **Uneven amounts.** *Not equal amounts?* on an item gives each person a number of shares of its price — "Kingfisher ×4, ₹1,000" with Rahul on 2 and two others on 1 splits ₹500 / ₹250 / ₹250. The line's price never changes. *Split equally again* resets it.
 - **Share the whole bill in one go.** *Share with group* sends one message with the total and everyone's amount. Tap a person to see their items, or share their own PNG card / copy their text.
+- **Links to see your own bill.** Shared messages end with a link to a view-only copy of the bill: tap your name to see what you had. Nothing to install, and links expire after 90 days.
 - **Receipt scanning.** Take or choose a photo; line items + currency are extracted via [OpenRouter](https://openrouter.ai) (default model: `google/gemini-3.5-flash-lite`) and go straight onto the bill. Fix names and prices, remove lines or add items (negative price = discount) on the items step. You don't need to add people first.
 - **Multi-currency.** Detected from the receipt and changeable on the items step. Amounts are formatted with `Intl.NumberFormat` and stored as integer minor units (paise/cents) — per-person sums always equal the displayed grand total.
-- **Installable (PWA).** Web manifest, icons, and a Workbox service worker: install to the home screen and keep splitting with no connection. Only receipt scanning needs the network.
+- **Installable (PWA).** Web manifest, icons, and a Workbox service worker: install to the home screen and keep splitting with no connection. Only receipt scanning and shared links need the network.
 - **Persistence.** People, items, currency and the current step are saved to `localStorage`. *New bill*, theme and install live in the menu.
 
 ## Tech stack
@@ -26,11 +27,15 @@ Deployed as a single Vercel project: a Vite SPA served as static files, plus ser
 ```
 api/
   parse-receipt.ts      POST: hardened receipt OCR
+  bills.ts              POST: save a shared bill; GET: read it back
   health.ts             GET:  reports model + configured-flags
   _lib/cors.ts          Origin allowlist + preflight
   _lib/ratelimit.ts     Upstash sliding-window limiter
+  _lib/redis.ts         the one Upstash client
+  _lib/sharedBill.ts    stored bill format + validation (also used by the client)
 src/
   components/flow/      the four steps, step navigation, app menu
+  components/shared/    the view-only page behind a shared link
   components/ui/        shadcn-style primitives
   store/                Zustand store + selectors (totals, per-person breakdown)
   lib/                  money math, currency, quantities, share text + card, fetch helpers
@@ -84,11 +89,11 @@ Copy `.env.local.example` to `.env.local` and fill in:
 | `OPENROUTER_API_KEY` | yes (production) | Auth for the OpenRouter chat completions API |
 | `OPENROUTER_MODEL` | no | Defaults to `google/gemini-3.5-flash-lite` |
 | `PUBLIC_APP_URL` | no | Used in OpenRouter attribution headers |
-| `ALLOWED_ORIGINS` | yes (production) | Comma-separated list of origins allowed to call `/api/parse-receipt` |
-| `UPSTASH_REDIS_REST_URL` | yes (production) | Upstash REST URL for rate limiting |
+| `ALLOWED_ORIGINS` | yes (production) | Comma-separated list of origins allowed to call `/api/parse-receipt` and create shared bills |
+| `UPSTASH_REDIS_REST_URL` | yes (production) | Upstash REST URL for rate limiting and shared bills |
 | `UPSTASH_REDIS_REST_TOKEN` | yes (production) | Upstash REST token |
 
-The rate limiter is **fail-open** when the Upstash vars are absent (it logs a warning) — fine for local dev, **not** for production. Set them on Vercel before going live.
+Without the Upstash vars, shared messages go out without a link. The rate limiter is **fail-open** when the Upstash vars are absent (it logs a warning) — fine for local dev, **not** for production. Set them on Vercel before going live.
 
 ## Deploying to Vercel
 
@@ -116,6 +121,10 @@ Health check after deploy: `https://<your-deploy>.vercel.app/api/health` → `{ 
 1. `navigator.share({ files: [png] })` — the OS share sheet, with WhatsApp in it. Needs a secure context and a user gesture.
 2. `navigator.share({ text })` — text only, where file sharing isn't supported.
 3. `navigator.clipboard.writeText(text)` (then a hidden-textarea `execCommand` fallback) with a toast.
+
+**Links:** tapping a share button saves a snapshot of the bill (names, items, who had what) through `POST /api/bills` and adds `/b/<id>` to the message; `?p=2` opens it on the second person. Nothing is saved before that tap. `src/lib/billLink.ts` reuses the link while the bill is unchanged, waits at most 4 seconds, and shares without a link if saving fails. Browsers only allow sharing shortly after a tap, so a slow save may ask for one more. The shared page runs the same selectors as the Share step, so the amounts match.
+
+Snapshots live in Upstash Redis for 90 days under a random 128-bit id. Anyone with the link can read the whole bill. Creating is origin-checked, validated and limited to 20 per hour per IP; reading is not rate-limited, because a whole table may share one address.
 
 A dismissed share sheet raises `AbortError` and is treated as a no-op, not an error.
 
